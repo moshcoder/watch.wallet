@@ -96,14 +96,19 @@ export function homePage(ctx: Ctx): string {
   return layout({
     ctx,
     track: true,
-    title: 'watch.wallet: know the second your wallet moves',
-    description: 'Watch any address on Bitcoin, Ethereum, Base, Polygon or Solana, or a price, and get an email, a push, or a phone call that wakes you up.',
+    script: true,
+    title: 'watch.wallet: a phone call when funds leave your treasury',
+    description: 'Watch a treasury, multisig or cold wallet on Bitcoin, Ethereum, Base, Polygon or Solana. When money moves out, we call your phone and you press 1. Checked every minute.',
     path: '/',
     body: `<section class="hero">
-  <h1>Know the second<br>your wallet moves.</h1>
-  <p class="tag">Watch any address on Bitcoin, Ethereum, Base, Polygon or Solana, or a price, and get an email, a push, or a phone call that wakes you up.</p>
-  <a class="btn big" href="${ctx.user ? '/me' : '/signin'}">${ctx.user ? 'My watches' : 'Start watching, free'}</a>
-  <p class="muted small">Sign in with just your email. Three watches are free. No keys, no wallet connect: we only read public balances.</p>
+  <h1>Get a phone call when funds leave your treasury.</h1>
+  <p class="tag">On Watcher we read the address every minute. When more than your dollar threshold moves, we call your phone, say what moved, and you press 1 to say you saw it. Bitcoin, Ethereum, Base, Polygon and Solana.</p>
+  <div class="hero-actions">
+    <a class="btn big" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">${ctx.user ? 'Add a watch' : 'Watch my first address free'}</a>
+    <button type="button" class="btn big ghost" data-sample-call="watch dot wallet alert: Company treasury moved 12,500 U S D C out. Press 1 to acknowledge." hidden>▶ Hear a sample alert</button>
+  </div>
+  <p class="sample-line muted small">The call says: <q>watch.wallet alert: Company treasury moved 12,500 USDC out. Press 1 to acknowledge.</q></p>
+  <p class="muted small">Free: 3 watches, read every 15 minutes, email and push. Watcher ($5 per 30 days): every minute, phone calls, a dollar threshold. No keys, no wallet connect: we only read public balances.</p>
 </section>
 <div class="grid3">
   <div class="card"><h2><span class="step-n">1</span>Paste an address</h2><p class="muted">Your cold wallet, the company treasury, the multisig, the address you think was compromised. Any chain we list, no signature needed.</p></div>
@@ -135,9 +140,10 @@ function plansTable(ctx: Ctx): string {
   return `<div class="card" id="plans">
   <h2>Plans</h2>
   <div class="grid2">
-    <div class="plan"><h3>Free</h3><p class="price">$0</p><ul><li>3 watches</li><li>Checked every 15 minutes</li><li>Email and push</li></ul></div>
-    <div class="plan featured"><h3>Watcher</h3><p class="price">${dollars(PRODUCTS.month.cents)}<span class="muted">/30 days</span> <span class="muted small">or ${dollars(PRODUCTS.year.cents)} a year</span></p><ul><li>50 watches</li><li>Checked every minute</li><li>Phone calls that wake you up</li><li>Signed webhooks</li><li>Only alert above a dollar amount</li></ul>
-    <a class="btn" href="${ctx.user ? '/plans' : '/signin?next=/plans'}">Get Watcher</a></div>
+    <div class="plan"><h3>Free</h3><p class="price">$0</p><ul><li>3 watches</li><li>Checked every 15 minutes</li><li>Email and push</li></ul>
+    <a class="btn ghost" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">Watch my first address free</a></div>
+    <div class="plan featured"><h3>Watcher</h3><p class="price">${dollars(PRODUCTS.month.cents)}<span class="muted">/30 days</span> <span class="muted small">or ${dollars(PRODUCTS.year.cents)} a year</span></p><ul><li><b>A phone call when money moves</b>: press 1 to acknowledge</li><li>Checked every minute</li><li>Only alert above a dollar amount</li><li>50 watches</li><li>Signed webhooks</li></ul>
+    <a class="btn" href="${ctx.user ? '/plans#buy' : '/signin?next=/plans'}">Get Watcher</a></div>
   </div>
   <p class="muted small">Paid once in crypto through <a href="https://coinpayportal.com">CoinPay</a>. No subscription: pay again to extend. If it lapses nothing is deleted; your first three watches keep running on the free plan.</p>
 </div>`
@@ -216,7 +222,8 @@ ${o.error ? `<p class="note error">${esc(o.error)}</p>` : ''}
   <label>Your email <input type="email" name="email" required autocomplete="email" autofocus></label>
   <button class="btn">Email me a sign-in link</button>
 </form>
-<p class="muted small">New here? The link makes your account. No password.</p>`}
+<p class="muted small">New here? The link makes your account. No password.</p>
+<details class="privacy"><summary>Who sees my email and phone number?</summary><p>A wallet address is public; the link between it and your email or phone is not. Only you see your watches. We do not share or sell them. Your email goes to our mail provider to send alerts. On Watcher, your phone number and the spoken alert go to Telnyx, our calling provider, only when we place a call. Remove your number at any time on <a href="/me#phone">My watches</a>, or delete your account there: watches, alerts, number and email go with it. Run by Profullstack, Inc. <a href="${REPO}">Source code</a>.</p></details>`}
 </div>`,
   })
 }
@@ -365,6 +372,7 @@ ${room ? `<div class="card" id="add">
     <input name="phone" type="tel" placeholder="+15551234567" value="${esc(user.phone)}" pattern="\\+[1-9][0-9]{7,14}" title="International format, like +15551234567">
     <button class="btn ghost">Save</button>
   </form>
+  <p class="muted small">Only you see this number. We hand it, with the words of the alert, to Telnyx (our calling provider) only when we place a call. Clear the field and save to remove it; deleting your account (bottom of this page) removes it too.</p>
 </div>
 <div class="card" id="webhook">
   <h2>Webhook</h2>
@@ -388,7 +396,7 @@ ${room ? `<div class="card" id="add">
   ${d.apiKey ? `<p class="note">Your API key (shown once): <code>${esc(d.apiKey)}</code></p>` : ''}
   <form method="post" action="/me/key">${csrfField(ctx)}<button class="btn ghost">${d.apiKey ? 'Make another key' : 'Make an API key'}</button></form>
   <p class="muted small">For the CLI, the API and MCP. A new key replaces the old one.</p>
-  <details><summary class="bad">Delete my account</summary>
+  <details id="delete"><summary class="bad">Delete my account</summary>
     <form method="post" action="/me/delete" class="stack">${csrfField(ctx)}<p>This deletes every watch and alert. We stop watching at once.</p><label><input type="checkbox" name="sure" value="1" required> Yes, delete everything</label><button class="btn danger">Delete my account</button></form>
   </details>
 </div>`,
@@ -480,12 +488,12 @@ export function plansPage(ctx: Ctx, d: { chains: string[]; plan: string; paid: b
     ctx,
     track: true,
     title: 'Plans · watch.wallet',
-    description: 'Free for three watches. Watcher for 50, every minute, with phone calls and webhooks.',
+    description: 'A phone call when money moves out of a wallet you watch: Watcher, $5 per 30 days, checked every minute. Free for three watches with email and push.',
     path: '/plans',
     body: `<section class="hero"><h1>Plans</h1>${ctx.user ? `<p class="tag">You are on <b>${esc(d.plan)}</b>.</p>` : ''}</section>
 ${d.error ? `<p class="note error">${esc(d.error)}</p>` : ''}
 ${plansTable(ctx)}
-${ctx.user ? (d.enabled ? `<div class="card"><h2>Get Watcher</h2>
+${ctx.user ? (d.enabled ? `<div class="card" id="buy"><h2>Get Watcher</h2>
 <form method="post" action="/plans/checkout" class="stack">
   ${csrfField(ctx)}
   <label><input type="radio" name="product" value="month" checked> ${esc(PRODUCTS.month.label)}: ${dollars(PRODUCTS.month.cents)}</label>

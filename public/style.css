@@ -165,3 +165,14 @@ details { margin-top: 1rem; }
 }
 /* after the `font: inherit` shorthand above, or it resets the weight to the label's 600 */
 .stack input, .stack select, .stack textarea, .row input, .row select { font-weight: 400; }
+/* homepage pitch */
+.hero h1 { max-width: 18ch; margin-inline: auto; }
+.hero-actions { display: flex; gap: .7rem; justify-content: center; flex-wrap: wrap; margin-bottom: .9rem; }
+.sample-line { max-width: 34rem; margin: 0 auto .6rem; }
+.sample-line q { color: var(--text); font-style: italic; }
+.plan { display: flex; flex-direction: column; }
+.plan ul { flex: 1; }
+.plan .btn { align-self: flex-start; }
+.privacy { margin-top: 1rem; font-size: .88rem; }
+.privacy summary { font-weight: 600; color: var(--muted); }
+.privacy p { color: var(--muted); }
