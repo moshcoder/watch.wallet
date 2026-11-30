@@ -4,6 +4,25 @@
   const $ = (id) => document.getElementById(id)
   const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
+
+  // "Hear a sample alert": the words the phone call says, spoken by the browser. Shown only where speech works;
+  // the transcript under it is always on the page.
+  for (const btn of document.querySelectorAll('[data-sample-call]')) {
+    if (!('speechSynthesis' in window)) continue
+    btn.hidden = false
+    btn.addEventListener('click', () => {
+      speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(btn.dataset.sampleCall)
+      u.lang = 'en-US'
+      u.rate = 0.95
+      const voice = speechSynthesis.getVoices().find((v) => v.lang === 'en-US' && /female|samantha|zira|aria|jenny/i.test(v.name))
+      if (voice) u.voice = voice
+      const label = btn.textContent
+      btn.textContent = '\u25A0 Playing\u2026'
+      u.onend = u.onerror = () => { btn.textContent = label }
+      speechSynthesis.speak(u)
+    })
+  }
   const pushBtn = $('push-on')
   if (!pushBtn) return
   const status = $('push-status')
