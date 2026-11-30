@@ -104,7 +104,7 @@ export function homePage(ctx: Ctx): string {
   <h1>Get a phone call when funds leave your treasury.</h1>
   <p class="tag">On Watcher we read the address every minute. When more than your dollar threshold moves, we call your phone, say what moved, and you press 1 to say you saw it. Bitcoin, Ethereum, Base, Polygon and Solana.</p>
   <div class="hero-actions">
-    <a class="btn big" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">${ctx.user ? 'Add a watch' : 'Watch my first address free'}</a>
+    <a class="btn big" data-cp-event="cta_free" data-cp-label="home" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">${ctx.user ? 'Add a watch' : 'Watch my first address free'}</a>
     <button type="button" class="btn big ghost" data-sample-call="watch dot wallet alert: Company treasury moved 12,500 U S D C out. Press 1 to acknowledge." hidden>▶ Hear a sample alert</button>
   </div>
   <p class="sample-line muted small">The call says: <q>watch.wallet alert: Company treasury moved 12,500 USDC out. Press 1 to acknowledge.</q></p>
@@ -141,9 +141,9 @@ function plansTable(ctx: Ctx): string {
   <h2>Plans</h2>
   <div class="grid2">
     <div class="plan"><h3>Free</h3><p class="price">$0</p><ul><li>3 watches</li><li>Checked every 15 minutes</li><li>Email and push</li></ul>
-    <a class="btn ghost" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">Watch my first address free</a></div>
+    <a class="btn ghost" data-cp-event="cta_free" data-cp-label="plans" href="${ctx.user ? '/me#add' : '/signin?next=/me'}">Watch my first address free</a></div>
     <div class="plan featured"><h3>Watcher</h3><p class="price">${dollars(PRODUCTS.month.cents)}<span class="muted">/30 days</span> <span class="muted small">or ${dollars(PRODUCTS.year.cents)} a year</span></p><ul><li><b>A phone call when money moves</b>: press 1 to acknowledge</li><li>Checked every minute</li><li>Only alert above a dollar amount</li><li>50 watches</li><li>Signed webhooks</li></ul>
-    <a class="btn" href="${ctx.user ? '/plans#buy' : '/signin?next=/plans'}">Get Watcher</a></div>
+    <a class="btn" data-cp-event="cta_watcher" href="${ctx.user ? '/plans#buy' : '/signin?next=/plans'}">Get Watcher</a></div>
   </div>
   <p class="muted small">Paid once in crypto through <a href="https://coinpayportal.com">CoinPay</a>. No subscription: pay again to extend. If it lapses nothing is deleted; your first three watches keep running on the free plan.</p>
 </div>`
@@ -209,6 +209,7 @@ export function signinPage(ctx: Ctx, o: { next?: string; error?: string; sent?: 
   return layout({
     ctx,
     noindex: true,
+    track: true,
     title: 'Sign in · watch.wallet',
     description: 'Sign in with your email.',
     path: '/signin',
@@ -318,6 +319,7 @@ export function dashboardPage(ctx: Ctx, d: DashboardData): string {
     ctx,
     noindex: true,
     script: true,
+    track: true,
     title: 'My watches · watch.wallet',
     description: 'Your watches.',
     path: '/me',
@@ -487,6 +489,7 @@ export function plansPage(ctx: Ctx, d: { chains: string[]; plan: string; paid: b
   return layout({
     ctx,
     track: true,
+    script: true,
     title: 'Plans · watch.wallet',
     description: 'A phone call when money moves out of a wallet you watch: Watcher, $5 per 30 days, checked every minute. Free for three watches with email and push.',
     path: '/plans',
