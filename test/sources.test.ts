@@ -27,8 +27,22 @@ const ENV = {
 
 describe('source adapters', () => {
   test('env lists replace the default RPCs', () => {
-    expect(sourceConfig({}).rpc.ethereum[0]).toBe('https://ethereum-rpc.publicnode.com')
+    expect(sourceConfig({}).rpc.ethereum[0]).toBe('https://eth.drpc.org')
+    // Every chain keeps a keyless fallback after the first node.
+    for (const list of Object.values(sourceConfig({}).rpc)) expect(list.length).toBeGreaterThan(1)
     expect(sourceConfig(ENV).rpc.ethereum).toEqual(['https://eth-a.test', 'https://eth-b.test'])
+  })
+
+  test('a node over its free plan is skipped, not reported as the read', async () => {
+    // 1rpc.io on 2026-11-30: HTTP 200 with a JSON-RPC error. The next node must answer.
+    const net = fakeNet((url) =>
+      url.includes('eth-a')
+        ? Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32001, message: "You've reached the usage limit for your current plan." } })
+        : rpc(hex(5n * 10n ** 17n)),
+    )
+    const r = await readAddress(sourceConfig(ENV, net.f), 'ethereum', '0x3b5366CC2C35eE227Aa8ac409D9A56638CA53FA8')
+    expect(r.balances.ETH).toBe((5n * 10n ** 17n).toString())
+    expect(net.calls.some((c) => c.url.includes('eth-b'))).toBe(true)
   })
 
   test('bitcoin: confirmed plus mempool sums, pending flagged', async () => {

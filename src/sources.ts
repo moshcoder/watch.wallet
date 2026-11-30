@@ -32,10 +32,13 @@ export type SourceConfig = {
 }
 
 export const DEFAULT_RPC: Record<EvmChain | 'solana', string[]> = {
-  ethereum: ['https://ethereum-rpc.publicnode.com', 'https://1rpc.io/eth'],
-  base: ['https://base-rpc.publicnode.com', 'https://mainnet.base.org'],
-  polygon: ['https://polygon-bor-rpc.publicnode.com', 'https://1rpc.io/matic'],
-  solana: ['https://api.mainnet-beta.solana.com'],
+  // Keyless public nodes, best first. Checked from dev2 on 2026-11-30: dRPC and MEV Blocker answer;
+  // publicnode refuses whole IP ranges ("Your access is limited") and 1rpc.io's free plan runs out,
+  // so those two stay last for the machines they still serve. polygon-rpc.com and BlockPI now want keys.
+  ethereum: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://ethereum-rpc.publicnode.com', 'https://1rpc.io/eth'],
+  base: ['https://mainnet.base.org', 'https://base.drpc.org', 'https://base-rpc.publicnode.com', 'https://1rpc.io/base'],
+  polygon: ['https://polygon.drpc.org', 'https://polygon-bor-rpc.publicnode.com', 'https://1rpc.io/matic'],
+  solana: ['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'],
 }
 
 export function sourceConfig(env: Record<string, string | undefined> = process.env, fetcher: Fetch = fetch): SourceConfig {
