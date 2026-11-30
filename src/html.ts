@@ -280,8 +280,8 @@ function alertRows(ctx: Ctx, alerts: Alert[], names: Map<string, string>): strin
   if (!alerts.length) return '<p class="muted">No alerts yet. That is the good outcome.</p>'
   return `<ul class="alerts">${alerts
     .map(
-      (a) => `<li class="${a.acked_at ? '' : 'open'}"><span class="muted small">${esc(stamp(a.at))}${names.get(a.watch_id) ? ` · <a href="/w/${esc(a.watch_id)}">${esc(names.get(a.watch_id))}</a>` : ''}</span><br>${esc(a.summary)}
-      ${a.acked_at ? `<span class="muted small"> · seen via ${esc(a.acked_via)}</span>` : `<form method="post" action="/alerts/${esc(a.id)}/ack" class="inline">${csrfField(ctx)}<button class="linkish ok">acknowledge</button></form>`}</li>`,
+      (a) => `<li class="${a.acked_at ? '' : 'open'}"><div><span class="muted small">${esc(stamp(a.at))}${names.get(a.watch_id) ? ` · <a href="/w/${esc(a.watch_id)}">${esc(names.get(a.watch_id))}</a>` : ''}</span><p>${esc(a.summary)}</p></div>
+      ${a.acked_at ? `<span class="muted small seen">seen via ${esc(a.acked_via)}</span>` : `<form method="post" action="/alerts/${esc(a.id)}/ack" class="inline">${csrfField(ctx)}<button class="btn small ghost">Acknowledge</button></form>`}</li>`,
     )
     .join('')}</ul>`
 }
@@ -401,6 +401,22 @@ export function watchPage(ctx: Ctx, d: WatchData): string {
   const { w } = d
   const names = new Map([[w.id, '']])
   const paidOnly = d.paid ? '' : ' disabled'
+  // Watcher-only fields stay visible on the free plan, greyed and labelled, so the upgrade explains itself.
+  const lock = d.paid ? '<span class="muted">(Watcher)</span>' : '<a class="lock" href="/plans">Watcher plan</a>'
+  const chain = w.kind === 'address' ? CHAIN_INFO[w.chain as Chain] : null
+  // One tile per asset: "0.002104 ETH · 3.10 USDC" reads as a wall of digits on a phone.
+  const tiles =
+    w.kind === 'address'
+      ? describeBalances(w.chain as Chain, w.balances)
+          .split(' · ')
+          .map((part) => {
+            const at = part.lastIndexOf(' ')
+            return at > 0
+              ? `<div class="tile"><span class="tile-n">${esc(part.slice(0, at))}</span><span class="tile-u">${esc(part.slice(at + 1))}</span></div>`
+              : `<div class="tile"><span class="tile-n muted">${esc(part)}</span></div>`
+          })
+          .join('')
+      : `<div class="tile"><span class="tile-u">${esc(w.coin)} ${esc(w.direction)}</span><span class="tile-n">${esc(usd(w.level_usd))}</span></div><div class="tile"><span class="tile-u">now</span><span class="tile-n">${w.price === null ? '-' : esc(usd(w.price))}</span></div>`
   return layout({
     ctx,
     noindex: true,
@@ -408,11 +424,13 @@ export function watchPage(ctx: Ctx, d: WatchData): string {
     description: 'One watch.',
     path: `/w/${w.id}`,
     body: `${d.flash ? `<p class="note">${esc(d.flash)}</p>` : ''}${d.error ? `<p class="note error">${esc(d.error)}</p>` : ''}
-<p class="small"><a href="/me">‹ My watches</a></p>
-<section class="hero left"><h1>${esc(watchName(w))}</h1><p>${watchStatus(w)}</p>
-${w.kind === 'address' ? `<p class="small"><code>${esc(w.address)}</code> on ${esc(CHAIN_INFO[w.chain as Chain].label)} · <a href="${esc(CHAIN_INFO[w.chain as Chain].explorer(w.address))}" rel="noopener">explorer</a></p>
-<p class="big-balance">${esc(describeBalances(w.chain as Chain, w.balances))}</p>` : `<p class="big-balance">${esc(w.coin)} ${esc(w.direction)} ${esc(usd(w.level_usd))}<span class="muted"> · now ${w.price === null ? '-' : esc(usd(w.price))}</span></p>`}
-<p class="muted small">Last read ${esc(ago(w.last_checked_at, d.now))}${w.kind === 'address' ? ` · last move ${esc(ago(w.last_change_at, d.now))}` : ''}${w.last_error ? ` · last error: ${esc(w.last_error)}` : ''}</p></section>
+<p class="crumb small"><a href="/me">‹ My watches</a></p>
+<section class="watch-head">
+  <div class="title-row"><h1>${esc(watchName(w))}</h1>${watchStatus(w)}</div>
+  ${chain ? `<p class="addr"><span class="chip">${esc(chain.label)}</span><code>${esc(w.address)}</code><a href="${esc(chain.explorer(w.address))}" rel="noopener">explorer ↗</a></p>` : ''}
+  <div class="tiles">${tiles}</div>
+  <p class="muted small">Last read ${esc(ago(w.last_checked_at, d.now))}${w.kind === 'address' ? ` · last move ${esc(ago(w.last_change_at, d.now))}` : ''}${w.last_error ? ` · <span class="bad">last error: ${esc(w.last_error)}</span>` : ''}</p>
+</section>
 
 <div class="card"><h2>Alerts</h2>${alertRows(ctx, d.alerts, names)}</div>
 
@@ -421,12 +439,14 @@ ${w.kind === 'address' ? `<p class="small"><code>${esc(w.address)}</code> on ${e
   <form method="post" action="/w/${esc(w.id)}" class="stack">
     ${csrfField(ctx)}
     <label>Label <input name="label" maxlength="60" value="${esc(w.label)}"></label>
-    ${w.kind === 'address' ? `<label>Only alert when the move is worth at least <span class="muted">(USD, Watcher)</span><input name="min_usd" type="number" min="0" step="any" value="${w.min_usd || ''}" placeholder="0 = any move"${paidOnly}></label>` : `<div class="row"><select name="direction"><option value="below"${w.direction === 'below' ? ' selected' : ''}>goes below</option><option value="above"${w.direction === 'above' ? ' selected' : ''}>goes above</option></select><input name="level_usd" type="number" min="0" step="any" value="${w.level_usd}"></div>`}
-    <label><input type="checkbox" name="call" value="1"${w.call ? ' checked' : ''}${paidOnly}> Call me when it alerts <span class="muted">(Watcher)</span></label>
-    <button class="btn ghost">Save</button>
+    ${w.kind === 'address' ? `<label${paidOnly ? ' class="locked"' : ''}><span>Only alert when the move is worth at least <span class="muted">(USD)</span> ${lock}</span><input name="min_usd" type="number" min="0" step="any" value="${w.min_usd || ''}" placeholder="0 = any move"${paidOnly}></label>` : `<div class="row"><select name="direction"><option value="below"${w.direction === 'below' ? ' selected' : ''}>goes below</option><option value="above"${w.direction === 'above' ? ' selected' : ''}>goes above</option></select><input name="level_usd" type="number" min="0" step="any" value="${w.level_usd}"></div>`}
+    <label class="check${paidOnly ? ' locked' : ''}"><input type="checkbox" name="call" value="1"${w.call ? ' checked' : ''}${paidOnly}><span>Call me when it alerts ${lock}</span></label>
+    <div class="actions"><button class="btn">Save changes</button></div>
   </form>
-  <form method="post" action="/w/${esc(w.id)}/${w.state === 'paused' ? 'resume' : 'pause'}">${csrfField(ctx)}<button class="btn ghost">${w.state === 'paused' ? 'Resume' : 'Pause'}</button></form>
-  <details><summary class="bad">Delete this watch</summary><form method="post" action="/w/${esc(w.id)}/delete">${csrfField(ctx)}<button class="btn danger">Delete it and its alerts</button></form></details>
+  <div class="controls">
+    <form method="post" action="/w/${esc(w.id)}/${w.state === 'paused' ? 'resume' : 'pause'}">${csrfField(ctx)}<button class="btn ghost">${w.state === 'paused' ? 'Resume watching' : 'Pause watching'}</button></form>
+    <details class="danger-zone"><summary>Delete this watch</summary><p class="muted small">Removes the watch and all of its alerts. This cannot be undone.</p><form method="post" action="/w/${esc(w.id)}/delete">${csrfField(ctx)}<button class="btn danger">Delete it and its alerts</button></form></details>
+  </div>
 </div>`,
   })
 }
