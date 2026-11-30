@@ -85,7 +85,8 @@ watches a lapsed plan paused come back. Mint on the server (the redeem-credits
 CLI only speaks SQLite, so this one talks to `DATABASE_URL`):
 
 ```sh
-export PATH=/root/.bun/bin:$PATH; cd /opt/watch.wallet && set -a && . /root/.local/share/watch-wallet/app.env && set +a
+# as anthony (the service user)
+export PATH=$HOME/.bun/bin:$PATH; cd /opt/watch.wallet && set -a && . ~/.local/share/watch-wallet/app.env && set +a
 bun bin/watchwallet codes mint 30 --label="for Dan" [--max=10] [--expires=30d]
 bun bin/watchwallet codes list
 bun bin/watchwallet codes revoke <codeId>
@@ -137,5 +138,9 @@ Tests: `TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55491/postgres bun 
 (see `test/app.test.ts` for a one-line docker Postgres). Each run makes and drops its own database.
 
 Deploy: `bin/install.sh` on the box (OpenInstall), settings in `bin/install.conf`.
+The service runs as `anthony`, never root (`SERVICE_USER`): as anthony,
+`cd /opt/watch.wallet && git pull && sudo ./bin/install.sh`. Root only writes the
+system unit; setup and `bun install` run as anthony, and app.env lives in
+`~anthony/.local/share/watch-wallet/app.env` (mode 600).
 
 MIT. By [Profullstack, Inc.](https://profullstack.com)

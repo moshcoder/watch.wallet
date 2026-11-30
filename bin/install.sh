@@ -45,6 +45,13 @@
 #   UNIT           systemd unit name, without .service (default: APP)
 #   SYSTEMD        auto | system | user: a system unit (needs sudo) or a
 #                  `systemctl --user` unit with linger   (default: auto)
+#   SERVICE_USER   the account the service runs as      (default: whoever runs this)
+#                  Run as root with SERVICE_USER=<user>: the checkout and the
+#                  state dir become that user's, setup + build (bun, deps) run
+#                  as that user, and the system unit gets User=<user> plus
+#                  sandboxing. A state dir left in /root by an older root
+#                  install is copied over on the first run. Fleet rule: never
+#                  run services as root.
 #
 # Canonical copy: sh1pt packages/targets/deploy-ssh/bin/install.sh. cli-tools
 # vendors it; change it there first. This copy (from pit.world) adds ACCESS_LOG.
@@ -103,7 +110,7 @@ POSTGRES="${POSTGRES:-0}"
 REDIS="${REDIS:-0}"
 MAX_BODY="${MAX_BODY:-100m}"
 ACCESS_LOG="${ACCESS_LOG:-on}"
-SERVICE_USER="$(id -un)"
+SERVICE_USER="${SERVICE_USER:-$(id -un)}"
 
 case "$PORT" in ''|*[!0-9]*) die "PORT must be a number, got '$PORT'" ;; esac
 case "$HEALTH_TIMEOUT" in ''|*[!0-9]*) die "HEALTH_TIMEOUT must be a number" ;; esac
@@ -112,9 +119,54 @@ for d in $DOMAINS; do
   printf '%s' "$d" | grep -Eq '^[A-Za-z0-9*]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || die "bad domain '$d'"
 done
 
+# Root installing for another account: act as that account for paths and tools.
+DROP_TO=""
+if [ "$(id -u)" = 0 ] && [ "$SERVICE_USER" != root ]; then
+  id -u "$SERVICE_USER" >/dev/null 2>&1 || die "SERVICE_USER '$SERVICE_USER' does not exist on this box"
+  DROP_TO="$SERVICE_USER"
+  ROOT_STATE_DIR="${STATE_DIR:-/root/.local/share/$APP}"
+  HOME="$(getent passwd "$SERVICE_USER" | cut -d: -f6)"
+  [ -d "$HOME" ] || die "SERVICE_USER $SERVICE_USER has no home directory"
+  export HOME
+  STATE_DIR="$HOME/.local/share/$APP"
+elif [ "$(id -u)" != 0 ] && [ "$SERVICE_USER" != "$(id -un)" ]; then
+  die "SERVICE_USER=$SERVICE_USER: run this as root (sudo) or as $SERVICE_USER"
+fi
+
 export PATH="$HOME/.bun/bin:$PATH"
 
 if [ "$(id -u)" = 0 ]; then SUDO=""; else SUDO="sudo -n"; fi
+
+# Run one phase of this script as SERVICE_USER (root only).
+as_service_user() {
+  runuser -u "$SERVICE_USER" -- env HOME="$HOME" USER="$SERVICE_USER" LOGNAME="$SERVICE_USER" \
+    PATH="$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin" SRC_DIR="$SRC_DIR" APP_DIR="$APP_DIR" STATE_DIR="$STATE_DIR" \
+    SERVICE_USER="$SERVICE_USER" bash "$SRC_DIR/bin/install.sh" "$1"
+}
+
+# Root, SERVICE_USER set: hand the checkout and the state dir to that user.
+# Idempotent: only files not already theirs are touched. The old /root state
+# dir is copied (never moved), so a rollback to a root unit still finds it.
+adopt_for_service_user() {
+  [ -n "$DROP_TO" ] || return 0
+  local group dir
+  group="$(id -gn "$SERVICE_USER")"
+  for dir in "$SRC_DIR" "$APP_DIR"; do
+    if [ -n "$(find "$dir" \( ! -user "$SERVICE_USER" -o ! -group "$group" \) -print -quit)" ]; then
+      log "chown $dir to $SERVICE_USER"
+      chown -R "$SERVICE_USER:$group" "$dir"
+    fi
+  done
+  if [ ! -f "$STATE_DIR/app.env" ] && [ "$ROOT_STATE_DIR" != "$STATE_DIR" ] && [ -f "$ROOT_STATE_DIR/app.env" ]; then
+    log "copying $ROOT_STATE_DIR (app.env, db.env) to $STATE_DIR"
+    install -d -m 700 -o "$SERVICE_USER" -g "$group" "$HOME/.local" "$HOME/.local/share" 2>/dev/null || true
+    install -d -m 700 -o "$SERVICE_USER" -g "$group" "$STATE_DIR"
+    for f in app.env db.env; do
+      [ -f "$ROOT_STATE_DIR/$f" ] && install -m 600 -o "$SERVICE_USER" -g "$group" "$ROOT_STATE_DIR/$f" "$STATE_DIR/$f"
+    done
+  fi
+  install -d -m 700 -o "$SERVICE_USER" -g "$group" "$STATE_DIR"
+}
 need_root() {
   $SUDO true 2>/dev/null || die "$1 needs root: run as root or give $(id -un) passwordless sudo"
 }
@@ -192,6 +244,7 @@ systemd_mode() {
   fi
   case "$mode" in
     system)
+      need_root "a system unit (SYSTEMD=system)"
       SCTL="$SUDO systemctl"; JCTL="$SUDO journalctl -u"; AS="$SUDO"
       UNIT_FILE="/etc/systemd/system/$UNIT.service"; WANTED_BY=multi-user.target ;;
     user)
@@ -284,8 +337,22 @@ phase_build() {
 }
 
 write_unit() {
-  local unit="$UNIT_FILE" user_line="User=$SERVICE_USER"
-  if [ "$SYSTEMD_MODE" = user ]; then user_line="# per-user unit"; mkdir -p "$(dirname "$unit")"; fi
+  local unit="$UNIT_FILE" user_line="User=$SERVICE_USER" harden=""
+  if [ "$SYSTEMD_MODE" = user ]; then
+    user_line="# per-user unit"; mkdir -p "$(dirname "$unit")"
+  elif [ "$SERVICE_USER" != root ]; then
+    user_line="User=$SERVICE_USER
+Group=$(id -gn "$SERVICE_USER")
+Environment=HOME=$HOME"
+    harden="NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true"
+  fi
   assert_ours "$unit"
   # The service gets the same bun/node the build used, wherever it lives (mise, nvm, ~/.bun).
   local unit_path="$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin" rt
@@ -294,6 +361,7 @@ write_unit() {
   ( umask 077; printf '#!/usr/bin/env bash\n%s\ncd %q\nexec %s\n' "$MARKER" "$APP_DIR" "$START_CMD" > "$STATE_DIR/run.sh.tmp" )
   chmod 700 "$STATE_DIR/run.sh.tmp"
   if cmp -s "$STATE_DIR/run.sh.tmp" "$STATE_DIR/run.sh" 2>/dev/null; then rm -f "$STATE_DIR/run.sh.tmp"; else mv "$STATE_DIR/run.sh.tmp" "$STATE_DIR/run.sh"; CHANGED=1; fi
+  if [ -n "$DROP_TO" ]; then chown "$SERVICE_USER:$(id -gn "$SERVICE_USER")" "$STATE_DIR/run.sh"; fi
   put_root_file "$unit" 0644 <<EOF
 $MARKER
 [Unit]
@@ -313,6 +381,7 @@ EnvironmentFile=-$STATE_DIR/app.env
 ExecStart=$STATE_DIR/run.sh
 Restart=always
 RestartSec=2
+$harden
 
 [Install]
 WantedBy=$WANTED_BY
@@ -493,11 +562,14 @@ phase_status() {
 }
 
 case "${1:-all}" in
-  setup) phase_setup ;;
-  build) phase_build ;;
-  activate) phase_activate ;;
+  setup) if [ -n "$DROP_TO" ]; then adopt_for_service_user; as_service_user setup; else phase_setup; fi ;;
+  build) if [ -n "$DROP_TO" ]; then adopt_for_service_user; as_service_user build; else phase_build; fi ;;
+  activate) adopt_for_service_user; phase_activate ;;
   status) phase_status ;;
-  all) phase_setup; phase_build; phase_activate ;;
-  -h|--help|help) sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  all)
+    if [ -n "$DROP_TO" ]; then adopt_for_service_user; as_service_user setup; as_service_user build
+    else phase_setup; phase_build; fi
+    phase_activate ;;
+  -h|--help|help) sed -n '2,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown phase '$1' (setup | build | activate | status | all)" ;;
 esac
