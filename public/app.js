@@ -5,6 +5,13 @@
   const unb64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
 
+  // Funnel events for CrawlProof (stats.js sets window.crawlproof when the beacon is on; harmless when it is not).
+  const track = (name, label) => { try { if (window.crawlproof) window.crawlproof.track(name, label || '') } catch (_) {} }
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('[data-cp-event]')
+    if (el) track(el.dataset.cpEvent, el.dataset.cpLabel || location.pathname)
+  })
+
   // "Hear a sample alert": the words the phone call says, spoken by the browser. Shown only where speech works;
   // the transcript under it is always on the page.
   for (const btn of document.querySelectorAll('[data-sample-call]')) {
@@ -19,6 +26,7 @@
       if (voice) u.voice = voice
       const label = btn.textContent
       btn.textContent = '\u25A0 Playing\u2026'
+      track('sample_call', location.pathname)
       u.onend = u.onerror = () => { btn.textContent = label }
       speechSynthesis.speak(u)
     })
