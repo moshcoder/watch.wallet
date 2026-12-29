@@ -555,6 +555,9 @@ export function createApp(deps: Deps) {
     page(c, plansPage(ctx, { chains: plans.chains, plan: ctx.user ? planLabel(plans, ctx.user, nowMs()) : 'Free', paid: ctx.user ? isPaid(plans, ctx.user, nowMs()) : false, payments: ctx.user ? await store.payments(ctx.user.id) : [], enabled: Boolean(plans.coinpay), ...(error ? { error } : {}) }), status)
 
   app.get('/plans', async (c) => plansView(c, await ctxOf(c)))
+  // /pricing is the address people and crawlers try first: the prices and the buy button are on /plans.
+  app.get('/pricing', (c) => c.redirect('/plans', 302))
+  app.get('/pricing/', (c) => c.redirect('/plans', 302))
 
   app.post('/plans/checkout', async (c) => {
     const s = await signedIn(c)
